@@ -11,7 +11,9 @@ const MOVE_KEYS = {
 
 const ACTION_KEYS = {
   KeyH: 'hint',
-  Space: 'hint',
+  Space: 'dash',
+  ShiftLeft: 'dash',
+  ShiftRight: 'dash',
   KeyB: 'break',
   KeyP: 'pause',
   Escape: 'pause',

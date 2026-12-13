@@ -11,7 +11,7 @@ import { createInput } from './input.js';
 import { boardGeometry, buttonAt, createRenderer, minimapGeometry } from './render.js';
 import { stageShot } from './shots.js';
 import {
-  SCREEN, breakFacingWall, createGame, nextLevel, retryLevel, startRun, stepGame,
+  SCREEN, breakFacingWall, createGame, nextLevel, retryLevel, startDash, startRun, stepGame,
   useCompassHint, walkToTile,
 } from './world.js';
 
@@ -87,6 +87,7 @@ function handleAction(action) {
   }
   if (action === 'hint') useCompassHint(game);
   if (action === 'break') breakFacingWall(game);
+  if (action === 'dash') startDash(game);
 }
 
 function handleClick(point) {

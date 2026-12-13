@@ -36,6 +36,17 @@ export function createGame(seed) {
     hintPath: null,
     hintTimer: 0,
     walkPath: null, // click-to-move waypoints
+    combo: 0, // chained stars multiply the next star's score
+    comboTimer: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+    portalCooldown: 0,
+    relicsTaken: 0,
+    trail: [], // recent player positions: the golden breadcrumb route on the board
+    trailTimer: 0,
+    particles: [], // pickup bursts, portal sparks, dash dust (pure decoration, seeded-free)
+    floaters: [], // rising score popups { x, y, text, color, t }
+    rng: createRandom(seed), // gameplay randomness, seeded so runs and screenshots repeat
     message: '',
     messageTimer: 0,
     flashTimer: 0, // red vignette after a hurt
@@ -79,6 +90,16 @@ export function loadLevel(game, levelIndex) {
   game.hintPath = null;
   game.hintTimer = 0;
   game.walkPath = null;
+  game.combo = 0;
+  game.comboTimer = 0;
+  game.dashTimer = 0;
+  game.dashCooldown = 0;
+  game.portalCooldown = 0;
+  game.trail = [];
+  game.trailTimer = 0;
+  game.particles = [];
+  game.floaters = [];
+  game.rng = createRandom((game.seed * 31 + levelIndex * 101 + 7) >>> 0);
   game.message = `Find the brass key, then reach the glowing exit.`;
   game.messageTimer = 5;
   game.scoreAtLevelStart = game.score;
@@ -182,6 +203,7 @@ export function stepGame(game, dt, input) {
   game.elapsed += dt;
   if (game.messageTimer > 0) game.messageTimer -= dt;
   if (game.flashTimer > 0) game.flashTimer -= dt;
+  stepParticles(game, dt);
   if (game.screen !== SCREEN.PLAY) return;
 
   game.time += dt;
@@ -191,6 +213,13 @@ export function stepGame(game, dt, input) {
     game.hintTimer -= dt;
     if (game.hintTimer <= 0) game.hintPath = null;
   }
+  if (game.comboTimer > 0) {
+    game.comboTimer -= dt;
+    if (game.comboTimer <= 0) game.combo = 0;
+  }
+  if (game.dashTimer > 0) game.dashTimer -= dt;
+  if (game.dashCooldown > 0) game.dashCooldown -= dt;
+  if (game.portalCooldown > 0) game.portalCooldown -= dt;
   if (game.player.invulnerable > 0) game.player.invulnerable -= dt;
   if (game.player.slowed > 0) game.player.slowed -= dt;
 
@@ -230,12 +259,23 @@ function movePlayer(game, dt, input) {
   vy /= length;
   if (Math.abs(vx) > Math.abs(vy)) player.facing = { dx: Math.sign(vx), dy: 0 };
   else player.facing = { dx: 0, dy: Math.sign(vy) };
-  const speed = PLAYER.speed * (player.slowed > 0 ? 0.45 : 1);
+  const speed = PLAYER.speed * (player.slowed > 0 ? 0.45 : 1)
+    * (game.dashTimer > 0 ? PLAYER.dashSpeedMultiplier : 1);
   // Axis-separated movement with circle-vs-wall-tile collision: slide along walls, never clip.
   tryMoveAxis(game, vx * speed * dt, 0);
   tryMoveAxis(game, 0, vy * speed * dt);
-  player.walkPhase += dt * 9;
+  player.walkPhase += dt * (game.dashTimer > 0 ? 16 : 9);
   revealAroundPlayer(game);
+  // Breadcrumb trail: a fading golden route so the run's history reads on the board.
+  game.trailTimer -= dt;
+  if (game.trailTimer <= 0) {
+    game.trailTimer = 0.14;
+    game.trail.push({ x: player.x, y: player.y, t: game.elapsed });
+    if (game.trail.length > 260) game.trail.shift();
+  }
+  if (game.dashTimer > 0) {
+    spawnParticles(game, player.x, player.y, 2, '#ffd98a', 0.7);
+  }
 
   const cell = playerCell(game);
   const key = cellKey(cell.cx, cell.cy);
@@ -287,9 +327,9 @@ function stepWisps(game, dt) {
         wisp.path = findTilePath(game.maze,
           { x: Math.floor(wisp.x), y: Math.floor(wisp.y) }, playerTile(game));
       } else if (!wisp.path || wisp.path.length === 0) {
-        // Wander to a random nearby floor tile.
-        const tx = Math.floor(wisp.x) + Math.floor((Math.random() - 0.5) * 10);
-        const ty = Math.floor(wisp.y) + Math.floor((Math.random() - 0.5) * 10);
+        // Wander to a random nearby floor tile (seeded, so runs repeat exactly).
+        const tx = Math.floor(wisp.x) + Math.floor((game.rng.next() - 0.5) * 10);
+        const ty = Math.floor(wisp.y) + Math.floor((game.rng.next() - 0.5) * 10);
         if (!isWallTile(game.maze, tx, ty)) {
           wisp.path = findTilePath(game.maze,
             { x: Math.floor(wisp.x), y: Math.floor(wisp.y) }, { x: tx, y: ty });
@@ -324,16 +364,57 @@ function stepWisps(game, dt) {
   }
 }
 
+/** Burst of sparks at a tile-space point. Decoration only; capped so it never costs frames. */
+export function spawnParticles(game, x, y, count, color, speed = 1.6) {
+  for (let i = 0; i < count && game.particles.length < 240; i += 1) {
+    const angle = game.rng.next() * Math.PI * 2;
+    const v = (0.4 + game.rng.next() * 0.9) * speed;
+    game.particles.push({
+      x, y,
+      vx: Math.cos(angle) * v,
+      vy: Math.sin(angle) * v - 0.7,
+      life: 0,
+      maxLife: 0.45 + game.rng.next() * 0.4,
+      color,
+      size: 0.05 + game.rng.next() * 0.07,
+    });
+  }
+}
+
+function stepParticles(game, dt) {
+  for (const p of game.particles) {
+    p.life += dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 2.2 * dt;
+  }
+  game.particles = game.particles.filter((p) => p.life < p.maxLife);
+  for (const f of game.floaters) f.t += dt;
+  game.floaters = game.floaters.filter((f) => f.t < 1.15);
+}
+
+function addFloater(game, x, y, text, color) {
+  game.floaters.push({ x, y, text, color, t: 0 });
+  if (game.floaters.length > 8) game.floaters.shift();
+}
+
 function collectPickups(game) {
   const cell = playerCell(game);
   const near = (item) => !item.taken && item.cx === cell.cx && item.cy === cell.cy;
+  const centre = cellCenterTile(cell.cx, cell.cy);
   for (const star of game.maze.stars) {
     if (near(star)) {
       star.taken = true;
       game.starsTaken += 1;
       game.totalStars += 1;
-      game.score += SCORE.star;
-      say(game, `Star gathered  +${SCORE.star}`);
+      // Chained stars multiply: keep gathering inside the window to build the combo.
+      game.combo = game.comboTimer > 0 ? Math.min(5, game.combo + 1) : 1;
+      game.comboTimer = SCORE.comboWindow;
+      const gained = SCORE.star * game.combo;
+      game.score += gained;
+      addFloater(game, centre.x, centre.y - 0.4, game.combo > 1 ? `+${gained} ×${game.combo}` : `+${gained}`, '#ffd94d');
+      spawnParticles(game, centre.x, centre.y, 12, '#ffd94d');
+      say(game, game.combo > 1 ? `Star combo ×${game.combo}  +${gained}` : `Star gathered  +${gained}`);
       game.events.push('star');
     }
   }
@@ -342,15 +423,59 @@ function collectPickups(game) {
       oil.taken = true;
       game.energy = Math.min(ENERGY.start, game.energy + ENERGY.oilRefill);
       game.score += SCORE.oil;
+      addFloater(game, centre.x, centre.y - 0.4, `+${ENERGY.oilRefill} oil`, '#53d8e8');
+      spawnParticles(game, centre.x, centre.y, 10, '#53d8e8');
       say(game, `Lantern oil  +${ENERGY.oilRefill}`);
       game.events.push('oil');
     }
   }
+  const relic = game.maze.relic;
+  if (relic && near(relic)) {
+    relic.taken = true;
+    game.relicsTaken += 1;
+    game.score += SCORE.relic;
+    game.energy = Math.min(ENERGY.start, game.energy + ENERGY.relicRefill);
+    addFloater(game, centre.x, centre.y - 0.5, `SUN RELIC +${SCORE.relic}`, '#ffe066');
+    spawnParticles(game, centre.x, centre.y, 26, '#ffe066', 2.2);
+    say(game, `Sun relic claimed! +${SCORE.relic} score, +${ENERGY.relicRefill} oil.`);
+    game.events.push('relic');
+  }
   if (!game.hasKey && cell.cx === game.maze.key.cx && cell.cy === game.maze.key.cy) {
     game.hasKey = true;
     game.score += SCORE.key;
+    addFloater(game, centre.x, centre.y - 0.5, `KEY +${SCORE.key}`, '#ffcf3f');
+    spawnParticles(game, centre.x, centre.y, 20, '#ffcf3f', 2);
     say(game, 'Brass key found! The exit gate is open.');
     game.events.push('key');
+  }
+  // Sun switch: stepping on it grinds the brass gate open, wherever it bars the way.
+  const gate = game.maze.gate;
+  const switchCell = game.maze.switchCell;
+  if (gate && switchCell && !gate.open && cell.cx === switchCell.cx && cell.cy === switchCell.cy) {
+    gate.open = true;
+    game.score += SCORE.gate;
+    game.explored.add(gate.ty * game.maze.tileW + gate.tx);
+    addFloater(game, centre.x, centre.y - 0.5, `GATE OPEN +${SCORE.gate}`, '#ffb340');
+    spawnParticles(game, gate.tx + 0.5, gate.ty + 0.5, 18, '#d99a2b', 1.8);
+    say(game, 'Sun switch! A brass gate grinds open somewhere.');
+    game.events.push('gate');
+  }
+  // Moon portals: step in one end, out the other — the route rewrites itself.
+  const portals = game.maze.portals ?? [];
+  if (portals.length === 2 && game.portalCooldown <= 0) {
+    const idx = portals.findIndex((p) => p.cx === cell.cx && p.cy === cell.cy);
+    if (idx >= 0) {
+      const dest = cellCenterTile(portals[1 - idx].cx, portals[1 - idx].cy);
+      spawnParticles(game, game.player.x, game.player.y, 16, idx === 0 ? '#3fe0ff' : '#c07bff', 1.8);
+      game.player.x = dest.x;
+      game.player.y = dest.y;
+      game.walkPath = null;
+      game.portalCooldown = 1.4;
+      spawnParticles(game, dest.x, dest.y, 16, idx === 0 ? '#c07bff' : '#3fe0ff', 1.8);
+      revealAroundPlayer(game);
+      say(game, 'Moon portal — the labyrinth folds around you.');
+      game.events.push('portal');
+    }
   }
 }
 
@@ -386,6 +511,26 @@ function say(game, text) {
   game.messageTimer = 3.2;
 }
 
+/** Dash burst: a short speed surge for a sip of oil — outrun a wisp or beat the clock. */
+export function startDash(game) {
+  if (game.screen !== SCREEN.PLAY || game.dashCooldown > 0) return false;
+  game.dashTimer = PLAYER.dashSeconds;
+  game.dashCooldown = PLAYER.dashCooldown;
+  game.energy -= PLAYER.dashOilCost;
+  game.events.push('dash');
+  return true;
+}
+
+/** Letter grade for the clear/win screens, from score against a strong-run yardstick. */
+export function gradeFor(score, levelIndex) {
+  const yardstick = 1400 + levelIndex * 1100;
+  const ratio = score / yardstick;
+  if (ratio >= 1.15) return 'S';
+  if (ratio >= 0.9) return 'A';
+  if (ratio >= 0.65) return 'B';
+  return 'C';
+}
+
 /** Compass hint: briefly draw the true corridor route to the key (or exit), for a score fee. */
 export function useCompassHint(game) {
   if (game.screen !== SCREEN.PLAY) return false;
@@ -416,6 +561,11 @@ export function breakFacingWall(game) {
   const tile = playerTile(game);
   const tx = tile.x + game.player.facing.dx;
   const ty = tile.y + game.player.facing.dy;
+  const gate = game.maze.gate;
+  if (gate && !gate.open && tx === gate.tx && ty === gate.ty) {
+    say(game, 'Brass gate — find the sun switch to open it.');
+    return false;
+  }
   if (tx <= 0 || ty <= 0 || tx >= game.maze.tileW - 1 || ty >= game.maze.tileH - 1
     || !isWallTile(game.maze, tx, ty)) {
     say(game, 'Face a wall to break through it.');

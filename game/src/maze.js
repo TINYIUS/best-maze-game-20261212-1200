@@ -122,10 +122,129 @@ export function generateMaze(level, random) {
   const traps = place(level.traps, allCells, 4);
   const wispSpawns = place(level.wisps, allCells, Math.floor(cols * 0.7));
 
+  // Moon portals: a linked pair far apart, so stepping in rewrites the route. Both ends sit
+  // a fair walk from the start and well away from each other.
+  const portalPool = random.shuffled(allCells.filter((c) => !used.has(cellKey(c.cx, c.cy))
+    && fromStart.get(cellKey(c.cx, c.cy)) >= 4));
+  const portals = [];
+  for (const cell of portalPool) {
+    if (portals.length >= 2) break;
+    if (portals.length === 1) {
+      const other = portals[0];
+      const apart = Math.abs(cell.cx - other.cx) + Math.abs(cell.cy - other.cy);
+      if (apart < Math.floor(cols * 0.75)) continue;
+    }
+    used.add(cellKey(cell.cx, cell.cy));
+    portals.push({ cx: cell.cx, cy: cell.cy });
+  }
+
+  // Sun relic: the farthest spare dead end — a detour that pays.
+  const relicPool = [...deadEnds, ...allCells]
+    .filter((c) => !used.has(cellKey(c.cx, c.cy)))
+    .sort((a, b) => fromStart.get(cellKey(b.cx, b.cy)) - fromStart.get(cellKey(a.cx, a.cy)));
+  const relicCell = relicPool[0] ?? start;
+  used.add(cellKey(relicCell.cx, relicCell.cy));
+  const relic = { cx: relicCell.cx, cy: relicCell.cy, taken: false };
+
+  // Brass gate + sun switch: the gate bars one corridor passage (a shortcut when opened);
+  // the switch that opens it is always reachable with the gate shut, and start/key/exit stay
+  // connected either way, so the gate is a choice, never a seal.
+  const gate = placeGate({ cols, rows, tileW, tileH, walls, start, key, exit, used, random });
+  const switchCell = gate ? placeSwitch({ cols, rows, tileW, tileH, walls, start, gate, used, random, fromStart }) : null;
+  if (switchCell) used.add(cellKey(switchCell.cx, switchCell.cy));
+
   return {
     cols, rows, tileW, tileH, walls, open, start, exit, key,
-    stars, oils, traps, wispSpawns, deadEnds: new Set(deadEnds.map((c) => cellKey(c.cx, c.cy))),
+    stars, oils, traps, wispSpawns, portals, relic, gate, switchCell,
+    deadEnds: new Set(deadEnds.map((c) => cellKey(c.cx, c.cy))),
   };
+}
+
+/** Tile BFS reachability with one extra tile barred; true when `to` is still reachable. */
+function tileReachable(mazeLike, fromTile, toTile, barredIdx) {
+  const { tileW, tileH, walls } = mazeLike;
+  const seen = new Uint8Array(tileW * tileH);
+  const queue = [fromTile.y * tileW + fromTile.x];
+  seen[queue[0]] = 1;
+  const goal = toTile.y * tileW + toTile.x;
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (current === goal) return true;
+    const cx = current % tileW;
+    const cy = Math.floor(current / tileW);
+    for (const d of DIRS) {
+      const nx = cx + d.dx;
+      const ny = cy + d.dy;
+      if (nx < 0 || ny < 0 || nx >= tileW || ny >= tileH) continue;
+      const idx = ny * tileW + nx;
+      if (seen[idx] || walls[idx] === 1 || idx === barredIdx) continue;
+      seen[idx] = 1;
+      queue.push(idx);
+    }
+  }
+  return false;
+}
+
+/**
+ * Pick a corridor passage tile to bar with the brass gate: mid-maze, on a route worth
+ * shortening, and never sealing start from key or exit while shut.
+ */
+function placeGate({ tileW, tileH, walls, start, key, exit, random }) {
+  const startTile = { x: 2 * start.cx + 1, y: 2 * start.cy + 1 };
+  const keyTile = { x: 2 * key.cx + 1, y: 2 * key.cy + 1 };
+  const exitTile = { x: 2 * exit.cx + 1, y: 2 * exit.cy + 1 };
+  const mazeLike = { tileW, tileH, walls };
+  const candidates = [];
+  for (let ty = 1; ty < tileH - 1; ty += 1) {
+    for (let tx = 1; tx < tileW - 1; tx += 1) {
+      // Passage tiles sit between two cells: exactly one coordinate even.
+      if ((tx % 2 === 0) === (ty % 2 === 0)) continue;
+      if (walls[ty * tileW + tx] === 1) continue;
+      candidates.push({ tx, ty });
+    }
+  }
+  for (const cand of random.shuffled(candidates)) {
+    const idx = cand.ty * tileW + cand.tx;
+    if (!tileReachable(mazeLike, startTile, keyTile, idx)) continue;
+    if (!tileReachable(mazeLike, startTile, exitTile, idx)) continue;
+    if (!tileReachable(mazeLike, keyTile, exitTile, idx)) continue;
+    return { tx: cand.tx, ty: cand.ty, open: false };
+  }
+  return null;
+}
+
+/** The sun switch: a spare cell reachable from the start while the gate is shut. */
+function placeSwitch({ cols, rows, tileW, tileH, walls, start, gate, used, random, fromStart }) {
+  // Flood the tile grid with the gate barred; only cells the flood reaches may hold it.
+  const gateIdx = gate.ty * tileW + gate.tx;
+  const seen = new Uint8Array(tileW * tileH);
+  const queue = [(2 * start.cy + 1) * tileW + (2 * start.cx + 1)];
+  seen[queue[0]] = 1;
+  while (queue.length > 0) {
+    const current = queue.pop();
+    const cx = current % tileW;
+    const cy = Math.floor(current / tileW);
+    for (const d of DIRS) {
+      const nx = cx + d.dx;
+      const ny = cy + d.dy;
+      if (nx < 0 || ny < 0 || nx >= tileW || ny >= tileH) continue;
+      const idx = ny * tileW + nx;
+      if (seen[idx] || walls[idx] === 1 || idx === gateIdx) continue;
+      seen[idx] = 1;
+      queue.push(idx);
+    }
+  }
+  const pool = [];
+  for (let cy = 0; cy < rows; cy += 1) {
+    for (let cx = 0; cx < cols; cx += 1) {
+      if (used.has(cellKey(cx, cy))) continue;
+      if (fromStart.get(cellKey(cx, cy)) < 3) continue;
+      if (!seen[(2 * cy + 1) * tileW + (2 * cx + 1)]) continue;
+      pool.push({ cx, cy });
+    }
+  }
+  const shuffled = random.shuffled(pool);
+  return shuffled[0] ?? null;
 }
 
 /** Breadth-first distances over the cell graph from one cell. */
@@ -153,10 +272,10 @@ export function cellDistances(cols, rows, open, from) {
  * extraBlocked optionally treats one tile (the locked exit) as impassable.
  */
 export function findTilePath(maze, fromTile, toTile, extraBlocked = null) {
-  const { tileW, tileH, walls } = maze;
+  const { tileW, tileH } = maze;
   const startIdx = fromTile.y * tileW + fromTile.x;
   const goalIdx = toTile.y * tileW + toTile.x;
-  if (walls[goalIdx] === 1) return null;
+  if (isWallTile(maze, toTile.x, toTile.y)) return null;
   const cameFrom = new Int32Array(tileW * tileH).fill(-2);
   cameFrom[startIdx] = -1;
   const queue = [startIdx];
@@ -170,7 +289,7 @@ export function findTilePath(maze, fromTile, toTile, extraBlocked = null) {
       const ny = cy + d.dy;
       if (nx < 0 || ny < 0 || nx >= tileW || ny >= tileH) continue;
       const idx = ny * tileW + nx;
-      if (walls[idx] === 1 || cameFrom[idx] !== -2) continue;
+      if (isWallTile(maze, nx, ny) || cameFrom[idx] !== -2) continue;
       if (extraBlocked && nx === extraBlocked.x && ny === extraBlocked.y) continue;
       cameFrom[idx] = current;
       queue.push(idx);
@@ -187,8 +306,9 @@ export function findTilePath(maze, fromTile, toTile, extraBlocked = null) {
   return path;
 }
 
-/** True when tile (tx, ty) is a wall or outside the maze. */
+/** True when tile (tx, ty) is a wall, outside the maze, or barred by the shut brass gate. */
 export function isWallTile(maze, tx, ty) {
   if (tx < 0 || ty < 0 || tx >= maze.tileW || ty >= maze.tileH) return true;
+  if (maze.gate && !maze.gate.open && tx === maze.gate.tx && ty === maze.gate.ty) return true;
   return maze.walls[ty * maze.tileW + tx] === 1;
 }

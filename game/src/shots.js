@@ -37,7 +37,8 @@ export function stageShot(name, game) {
     return { best: 2450 };
   }
   if (name === 'play') {
-    // Early run: lantern lit, first stars taken, key still to find, a wisp in the dark.
+    // Early run: lantern lit, first stars taken, key still to find, a wisp in the dark,
+    // portal/gate/relic landmarks marked on board and map.
     startRun(game);
     walkAlong(game, routeTo(game, game.maze.key), 0.55);
     // Bring the level's wisp into lantern range, as it would be mid-chase.
@@ -54,7 +55,9 @@ export function stageShot(name, game) {
         }
       }
     }
-    game.message = 'A wisp stirs in the dark… keep the lantern fed.';
+    game.combo = 2;
+    game.comboTimer = 99;
+    game.message = 'A wisp stirs… chain stars, mind the oil, portals fold the maze.';
     game.messageTimer = 99;
     return { best: 2450 };
   }
@@ -68,29 +71,35 @@ export function stageShot(name, game) {
     game.totalTime = 11 * 60 + 47;
     game.totalSteps = 612;
     game.totalStars = 47;
-    game.score = 6840;
+    game.relicsTaken = 4;
+    game.score = 7240;
     game.screen = SCREEN.WIN;
     game.messageTimer = 0;
-    return { best: 6840 };
+    return { best: 7240 };
   }
-  // cover (default): the most complete view — level 2, key held, map well filled, compass
-  // route glowing to the marked exit, clock/steps/score all live.
+  // cover (default): the most complete view — level 3 Thornwood in its purple theme, sun
+  // switch pressed and brass gate open, key held, breadcrumb trail behind, map well filled,
+  // compass route glowing to the marked exit, combo live, clock/steps/score all running.
   startRun(game);
-  game.score = 1250;
-  game.totalStars = 9;
-  game.totalTime = 96;
-  game.totalSteps = 118;
-  loadLevel(game, 1);
+  game.score = 2380;
+  game.totalStars = 19;
+  game.totalTime = 214;
+  game.totalSteps = 246;
+  game.relicsTaken = 2;
+  loadLevel(game, 2);
+  if (game.maze.switchCell) walkAlong(game, routeTo(game, game.maze.switchCell), 1);
   walkAlong(game, routeTo(game, game.maze.key), 1); // earn the key the honest way
-  walkAlong(game, routeTo(game, game.maze.exit), 0.55); // then head for the way out
+  walkAlong(game, routeTo(game, game.maze.exit), 0.42); // then head for the way out
   // Show the compass tool doing its job on the remaining route.
   const remaining = routeTo(game, game.maze.exit);
   if (remaining) {
     game.hintPath = remaining;
     game.hintTimer = 99;
   }
-  game.energy = Math.max(game.energy, 64);
-  game.message = 'Key in hand — compass route to the EXIT!';
+  game.combo = 3;
+  game.comboTimer = 99;
+  game.energy = Math.max(game.energy, 66);
+  game.message = 'Gate open, key in hand — compass route to the EXIT!';
   game.messageTimer = 99;
   revealAroundPlayer(game);
   return { best: 2450 };
