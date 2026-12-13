@@ -4,7 +4,7 @@
 // the camera. Nothing is drawn specially for screenshots.
 
 import { findTilePath } from './maze.js';
-import { SCREEN, loadLevel, revealAroundPlayer, startRun, stepGame } from './world.js';
+import { SCREEN, loadLevel, revealAroundPlayer, spawnParticles, startRun, stepGame } from './world.js';
 
 /** Walk the player along a tile path in fixed steps, exactly as click-to-move would. */
 function walkAlong(game, path, fraction = 1) {
@@ -89,16 +89,32 @@ export function stageShot(name, game) {
   loadLevel(game, 2);
   if (game.maze.switchCell) walkAlong(game, routeTo(game, game.maze.switchCell), 1);
   walkAlong(game, routeTo(game, game.maze.key), 1); // earn the key the honest way
-  walkAlong(game, routeTo(game, game.maze.exit), 0.42); // then head for the way out
+  walkAlong(game, routeTo(game, game.maze.exit), 0.58); // then head for the way out
   // Show the compass tool doing its job on the remaining route.
   const remaining = routeTo(game, game.maze.exit);
   if (remaining) {
     game.hintPath = remaining;
     game.hintTimer = 99;
   }
-  game.combo = 3;
+  game.combo = 4;
   game.comboTimer = 99;
-  game.energy = Math.max(game.energy, 66);
+  game.energy = Math.max(game.energy, 72);
+  // A wisp closing in and a fresh star burst: danger and reward in the same frame.
+  const coverWisp = game.wisps[0];
+  if (coverWisp) {
+    outer: for (let ty = 1; ty < game.maze.tileH - 1; ty += 1) {
+      for (let tx = 1; tx < game.maze.tileW - 1; tx += 1) {
+        const dist = Math.hypot(tx + 0.5 - game.player.x, ty + 0.5 - game.player.y);
+        if (dist > 2.6 && dist < 3.6 && game.maze.walls[ty * game.maze.tileW + tx] === 0) {
+          coverWisp.x = tx + 0.5;
+          coverWisp.y = ty + 0.5;
+          break outer;
+        }
+      }
+    }
+  }
+  game.floaters.push({ x: game.player.x, y: game.player.y - 0.6, text: '+400 ×4', color: '#ffd94d', t: 0.15 });
+  spawnParticles(game, game.player.x, game.player.y, 14, '#ffd94d', 1.8);
   game.message = 'Gate open, key in hand — compass route to the EXIT!';
   game.messageTimer = 99;
   revealAroundPlayer(game);

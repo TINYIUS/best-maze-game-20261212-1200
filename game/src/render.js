@@ -2,7 +2,7 @@
 // explore, the timed/counted HUD, tool buttons and the title/clear/win overlays.
 // Everything is drawn with paths and gradients — no images, no fonts to load.
 
-import { BUTTONS, FONT, LAYOUT, PALETTE, PLAYER, STAGE } from './config.js';
+import { BUTTONS, FONT, LAYOUT, LEVELS, PALETTE, PLAYER, STAGE } from './config.js';
 import { SCREEN, exploredFraction, formatTime, gradeFor, objectiveText } from './world.js';
 
 /** Deterministic per-tile variation (0..1) so stonework texture never flickers between frames. */
@@ -211,8 +211,8 @@ export function createRenderer(canvas) {
           ctx.fillStyle = theme.wall;
           ctx.fillRect(px, py, t + 0.5, t + 0.5);
           ctx.fillStyle = theme.wallTop;
-          ctx.fillRect(px, py, t + 0.5, Math.max(2.5, t * 0.3));
-          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          ctx.fillRect(px, py, t + 0.5, Math.max(3, t * 0.38));
+          ctx.fillStyle = 'rgba(255,255,255,0.34)';
           ctx.fillRect(px, py, t + 0.5, Math.max(1.2, t * 0.08));
           ctx.fillStyle = 'rgba(0,0,0,0.28)';
           ctx.fillRect(px, py + t * 0.8, t + 0.5, t * 0.2);
@@ -221,10 +221,10 @@ export function createRenderer(canvas) {
           const jointX = px + ((tx + ty) % 2 === 0 ? t * 0.5 : t * 0.18);
           ctx.fillRect(jointX, py + t * 0.3, Math.max(1, t * 0.05), t * 0.5);
           const hash = tileHash(tx, ty);
-          if (hash > 0.93) {
+          if (hash > 0.86) {
             ctx.fillStyle = theme.accent;
             ctx.beginPath();
-            ctx.arc(px + t * (0.25 + hash * 0.5), py + t * 0.42, Math.max(1.6, t * 0.07), 0, Math.PI * 2);
+            ctx.arc(px + t * (0.2 + hash * 0.55), py + t * 0.46, Math.max(2.2, t * 0.1), 0, Math.PI * 2);
             ctx.fill();
           }
         } else {
@@ -249,7 +249,7 @@ export function createRenderer(canvas) {
       if (alpha <= 0) continue;
       ctx.fillStyle = `rgba(255, 150, 40, ${alpha})`;
       ctx.beginPath();
-      ctx.arc(geo.x + point.x * t, geo.y + point.y * t, Math.max(2, t * 0.11), 0, Math.PI * 2);
+      ctx.arc(geo.x + point.x * t, geo.y + point.y * t, Math.max(2.6, t * 0.14), 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -266,8 +266,8 @@ export function createRenderer(canvas) {
         const dist = Math.hypot(tx + 0.5 - player.x, ty + 0.5 - player.y);
         const seen = game.explored.has(ty * maze.tileW + tx);
         let alpha = 0;
-        if (!seen) alpha = dist < PLAYER.lanternRadius ? 0 : 0.4;
-        else if (dist > PLAYER.lanternRadius + 0.6) alpha = 0.13;
+        if (!seen) alpha = dist < PLAYER.lanternRadius ? 0 : 0.3;
+        else if (dist > PLAYER.lanternRadius + 0.6) alpha = 0.09;
         if (alpha > 0) {
           ctx.fillStyle = `rgba(${theme.fogRgb}, ${alpha})`;
           ctx.fillRect(geo.x + tx * t, geo.y + ty * t, t + 0.5, t + 0.5);
@@ -278,8 +278,8 @@ export function createRenderer(canvas) {
     const glowY = geo.y + player.y * t;
     const flicker = 1 + Math.sin(game.elapsed * 7.3) * 0.03;
     const glow = ctx.createRadialGradient(glowX, glowY, t * 0.4, glowX, glowY, t * PLAYER.lanternRadius * flicker);
-    glow.addColorStop(0, 'rgba(255, 196, 84, 0.42)');
-    glow.addColorStop(0.55, 'rgba(255, 176, 64, 0.18)');
+    glow.addColorStop(0, 'rgba(255, 205, 95, 0.52)');
+    glow.addColorStop(0.55, 'rgba(255, 182, 70, 0.24)');
     glow.addColorStop(1, 'rgba(255, 176, 64, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(geo.x, geo.y, maze.tileW * t, maze.tileH * t);
@@ -340,18 +340,18 @@ export function createRenderer(canvas) {
     ctx.fill();
     // Portal arch.
     ctx.strokeStyle = game.hasKey ? PALETTE.exit : '#7fae9d';
-    ctx.lineWidth = Math.max(3, t * 0.16);
+    ctx.lineWidth = Math.max(4, t * 0.2);
     ctx.beginPath();
-    ctx.arc(x, y + t * 0.28, t * 0.52 * pulse, Math.PI, 0);
+    ctx.arc(x, y + t * 0.3, t * 0.64 * pulse, Math.PI, 0);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(x - t * 0.52 * pulse, y + t * 0.28);
-    ctx.lineTo(x - t * 0.52 * pulse, y + t * 0.62);
-    ctx.moveTo(x + t * 0.52 * pulse, y + t * 0.28);
-    ctx.lineTo(x + t * 0.52 * pulse, y + t * 0.62);
+    ctx.moveTo(x - t * 0.64 * pulse, y + t * 0.3);
+    ctx.lineTo(x - t * 0.64 * pulse, y + t * 0.72);
+    ctx.moveTo(x + t * 0.64 * pulse, y + t * 0.3);
+    ctx.lineTo(x + t * 0.64 * pulse, y + t * 0.72);
     ctx.stroke();
     const exitLabel = game.hasKey ? 'EXIT ➜' : 'EXIT 🔒';
-    const labelSize = Math.max(15, t * 0.66);
+    const labelSize = Math.max(17, t * 0.78);
     ctx.font = `800 ${labelSize}px ${FONT}`;
     const labelW = ctx.measureText(exitLabel).width + 16;
     roundRect(x - labelW / 2, y - t * 0.95 - labelSize * 0.72, labelW, labelSize * 1.44, 8);
@@ -393,7 +393,7 @@ export function createRenderer(canvas) {
   function drawLandmarks(game, geo) {
     const { maze } = game;
     const t = geo.tile;
-    const labelSize = Math.max(12, t * 0.5);
+    const labelSize = Math.max(13.5, t * 0.58);
     (maze.portals ?? []).forEach((portal, i) => {
       const { x, y } = cellCentrePx(geo, portal);
       const color = i === 0 ? PALETTE.portalA : PALETTE.portalB;
@@ -518,7 +518,7 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(x, y, geo.tile * 0.8, 0, Math.PI * 2);
     ctx.fill();
-    const r = geo.tile * (0.42 + Math.sin(elapsed * 4 + star.cx) * 0.045);
+    const r = geo.tile * (0.52 + Math.sin(elapsed * 4 + star.cx) * 0.05);
     ctx.beginPath();
     for (let i = 0; i < 10; i += 1) {
       const radius = i % 2 === 0 ? r : r * 0.45;
@@ -610,7 +610,7 @@ export function createRenderer(canvas) {
   function drawWisp(geo, wisp, elapsed, hunting = false) {
     const x = geo.x + wisp.x * geo.tile;
     const y = geo.y + wisp.y * geo.tile + Math.sin(elapsed * 5 + wisp.phase) * geo.tile * 0.08;
-    const r = geo.tile * 0.52;
+    const r = geo.tile * 0.62;
     // Ghost trail: fading echoes behind the wisp so its hunt reads in a still frame.
     for (let i = 1; i <= 3; i += 1) {
       ctx.globalAlpha = 0.16 / i;
@@ -665,18 +665,24 @@ export function createRenderer(canvas) {
     const x = geo.x + player.x * geo.tile;
     const bob = player.moving ? Math.abs(Math.sin(player.walkPhase)) * geo.tile * 0.07 : 0;
     const y = geo.y + player.y * geo.tile - bob;
-    const r = geo.tile * 0.66;
+    const r = geo.tile * 0.8;
     // Shadow, white locator ring, cloak, hood, face: the hero must pop at thumbnail size.
     ctx.fillStyle = 'rgba(23, 48, 58, 0.3)';
     ctx.beginPath();
     ctx.ellipse(x, y + r * 1.05, r * 0.85, r * 0.3, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = Math.max(3, geo.tile * 0.11);
+    ctx.beginPath();
+    ctx.ellipse(x, y + r * 0.95, r * 1.05, r * 0.44, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    const ringPulse = 1 + Math.sin(game.elapsed * 4.2) * 0.12;
+    ctx.strokeStyle = 'rgba(255, 196, 84, 0.75)';
     ctx.lineWidth = Math.max(2.4, geo.tile * 0.09);
     ctx.beginPath();
-    ctx.ellipse(x, y + r * 0.95, r * 1.02, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + r * 0.95, r * 1.3 * ringPulse, r * 0.56 * ringPulse, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#c94f30';
+    ctx.fillStyle = '#e05a2e';
     ctx.beginPath();
     ctx.moveTo(x, y - r * 1.15);
     ctx.quadraticCurveTo(x + r * 1.05, y - r * 0.2, x + r * 0.8, y + r * 1.05);
@@ -737,32 +743,55 @@ export function createRenderer(canvas) {
     text(subObjective, sidebar.x + 24, objY + 66, 13.5, game.level.theme.trim, 'left', 600);
 
     drawButtons(game);
-    const legendY = 618;
+    drawJourneyPips(game);
     const legend = [
-      [PALETTE.exit, 'exit'], [PALETTE.key, 'key'], [PALETTE.star, 'star +100'],
-      [PALETTE.oil, 'oil'], [PALETTE.trap, 'thorns'], [PALETTE.wisp, 'wisp'],
-      [PALETTE.portalA, 'portal'], [PALETTE.gate, 'gate'], [PALETTE.relic, 'relic +300'],
+      [PALETTE.exit, 'exit'], [PALETTE.key, 'key'], [PALETTE.star, 'star'],
+      [PALETTE.wisp, 'wisp'], [PALETTE.portalA, 'portal'], [PALETTE.relic, 'relic'],
     ];
     let lx = sidebar.x + 24;
-    let ly = legendY;
     for (const [color, label] of legend) {
-      ctx.font = `600 14px ${FONT}`;
-      const itemWidth = 16 + ctx.measureText(label).width + 10;
-      if (lx + itemWidth > sidebar.x + sidebar.w - 16) {
-        lx = sidebar.x + 24;
-        ly += 22;
-      }
+      ctx.font = `600 13.5px ${FONT}`;
+      const itemWidth = 15 + ctx.measureText(label).width + 9;
+      if (lx + itemWidth > sidebar.x + sidebar.w - 16) break;
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(lx + 6, ly, 6, 0, Math.PI * 2);
+      ctx.arc(lx + 5, 664, 5.5, 0, Math.PI * 2);
       ctx.fill();
-      text(label, lx + 16, ly, 14, PALETTE.muted, 'left', 600);
+      text(label, lx + 14, 664, 13.5, PALETTE.muted, 'left', 600);
       lx += itemWidth;
     }
-    text(`WASD/click walk · Space dash · M ${muted ? 'unmute' : 'mute'}`,
-      sidebar.x + 24, ly + 24, 14.5, PALETTE.muted, 'left', 600);
-    text(`${game.level.name} · par ${formatTime(game.level.parSeconds)} · total ${formatTime(game.totalTime)}`,
-      sidebar.x + 24, ly + 45, 14.5, PALETTE.muted, 'left', 600);
+    text(`WASD/click walk · Space dash · par ${formatTime(game.level.parSeconds)} · total ${formatTime(game.totalTime)}`,
+      sidebar.x + 24, 688, 14, PALETTE.muted, 'left', 600);
+  }
+
+  /** Five-labyrinth journey strip: cleared mazes ticked, the current one ringed — the
+   *  whole run's progress readable in every screenshot. */
+  function drawJourneyPips(game) {
+    const { sidebar } = LAYOUT;
+    text('THE FIVE LABYRINTHS', sidebar.x + 24, 618, 12, PALETTE.muted, 'left', 700);
+    LEVELS.forEach((level, i) => {
+      const cx = sidebar.x + 44 + i * 66;
+      const cy = 640;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+      ctx.fillStyle = level.theme.wallTop;
+      ctx.fill();
+      if (i < game.levelIndex) {
+        text('✓', cx, cy + 0.5, 15, '#ffffff', 'center', 800);
+      } else {
+        text(String(i + 1), cx, cy + 0.5, 14, '#ffffff', 'center', 800);
+      }
+      if (i === game.levelIndex) {
+        ctx.strokeStyle = PALETTE.amber;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 17.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (i < LEVELS.length - 1) {
+        text('›', cx + 33, cy, 16, PALETTE.muted, 'center', 800);
+      }
+    });
   }
 
   function drawMinimap(game) {
@@ -782,7 +811,7 @@ export function createRenderer(canvas) {
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
     };
-    dot(maze.exit, PALETTE.exit, Math.max(5.5, geo.tile * 0.6));
+    dot(maze.exit, PALETTE.exit, Math.max(7, geo.tile * 0.75));
     if (!game.hasKey && isSeen(game, maze.key)) dot(maze.key, PALETTE.key, Math.max(4.5, geo.tile * 0.5));
     for (const star of maze.stars) if (!star.taken && isSeen(game, star)) dot(star, PALETTE.star, 3);
     // Landmarks are marked on the map from the start: route choices, not surprises.
@@ -799,11 +828,11 @@ export function createRenderer(canvas) {
     const py = geo.y + player.y * geo.tile;
     ctx.fillStyle = 'rgba(255, 179, 64, 0.45)';
     ctx.beginPath();
-    ctx.arc(px, py, 11 + Math.sin(game.elapsed * 4) * 2, 0, Math.PI * 2);
+    ctx.arc(px, py, 13 + Math.sin(game.elapsed * 4) * 2.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = PALETTE.amber;
     ctx.beginPath();
-    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.arc(px, py, 7.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#7a4a12';
     ctx.lineWidth = 2;
